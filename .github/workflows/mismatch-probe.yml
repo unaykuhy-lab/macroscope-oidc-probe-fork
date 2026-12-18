@@ -1,0 +1,40 @@
+name: Macroscope OIDC Repo Mismatch Probe
+on:
+  workflow_dispatch:
+
+jobs:
+  oidc-claims:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Print OIDC claims for actions.macroscope.com audience (no token)
+        run: |
+          set -euo pipefail
+          RESP=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Factions.macroscope.com")
+          python3 - "$RESP" <<'PY'
+          import sys, json, base64
+          t = json.loads(sys.argv[1])["value"]
+          p = t.split(".")[1]
+          p += "=" * (-len(p) % 4)
+          d = json.loads(base64.urlsafe_b64decode(p))
+          keys = ("aud","iss","sub","repository","repository_owner","ref","event_name","job_workflow_ref")
+          print(json.dumps({k: d.get(k) for k in keys if k in d}, indent=1))
+          PY
+
+  macroscope-action-repo-mismatch:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - id: audit
+        continue-on-error: true
+        uses: prassoai/macroscope-actions/run@69f77549f71dadd393c8bed2e9f231edac51243f
+        with:
+          repository: unaykuhy/kindlebog
+          agent: Release Audit
+          commit: ca29482bd96c7a9fb89ef30cf0cc7daa4dc7424b
+          base: 9904115d0e0bdca37c15938262d4618da475e9b3
+          fail-on: failure
