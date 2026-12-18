@@ -1,0 +1,39 @@
+name: Macroscope OIDC Probe
+on:
+  workflow_dispatch:
+
+jobs:
+  oidc-claims:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Print OIDC claims for actions.macroscope.com audience (no token)
+        run: |
+          set -euo pipefail
+          RESP=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Factions.macroscope.com")
+          python3 - "$RESP" <<'PY'
+          import sys, json, base64
+          t = json.loads(sys.argv[1])["value"]
+          p = t.split(".")[1]
+          p += "=" * (-len(p) % 4)
+          d = json.loads(base64.urlsafe_b64decode(p))
+          keys = ("aud","iss","sub","repository","repository_owner","repository_visibility","ref","event_name","workflow","job_workflow_ref","run_id")
+          print(json.dumps({k: d.get(k) for k in keys if k in d}, indent=1))
+          PY
+
+  macroscope-action-own-repo:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - id: audit
+        uses: prassoai/macroscope-actions/run@69f77549f71dadd393c8bed2e9f231edac51243f
+        with:
+          repository: ${{ github.repository }}
+          agent: Release Audit
+          commit: ${{ github.sha }}
+          base: 7d470ef25a17364d4f3e4808c524e0165aa1358f
+          fail-on: failure
